@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Snake Tavares_Tv</title>
+
+<style>
+body {
+    margin: 0;
+    font-family: Arial, sans-serif;
+    height: 100vh;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    background: linear-gradient(160deg, #020024, #090979, #00d4ff);
+}
+
+.game-container {
+    width: 360px;
+    height: 680px;
+    background: #050505;
+    border-radius: 25px;
+    box-shadow: 0 0 30px rgba(0,255,200,0.4);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 15px;
+    box-sizing: border-box;
+    position: relative;
+}
+
+h2 { color:#00ffd0; }
+
+canvas {
+    background: #000;
+    border-radius: 15px;
+    border: 4px solid #00ffd0;
+}
+
+#score {
+    margin: 10px 0;
+    color:#fff;
+}
+
+button {
+    background: linear-gradient(145deg, #00ffd0, #00aaff);
+    border:none;
+    padding:14px;
+    font-size:22px;
+    border-radius:12px;
+    cursor: pointer;
+}
+
+.controls {
+    display:grid;
+    grid-template-columns:70px 70px 70px;
+    grid-template-rows:70px 70px;
+    gap:18px;
+    margin-top:20px;
+}
+
+.overlay {
+    position:absolute;
+    inset:0;
+    background:rgba(0,0,0,0.92);
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+    gap:20px;
+    border-radius:25px;
+    text-align:center;
+}
+
+.hidden { display:none; }
+
+.tv {
+    font-size:80px;
+    animation: bounce 1s infinite;
+}
+
+@keyframes bounce {
+    0%,100% { transform: translateY(0); }
+    50% { transform: translateY(-15px); }
+}
+</style>
+</head>
+
+<body>
+<div class="game-container">
+
+<div id="startScreen" class="overlay">
+    <h2>Snake Tavares_Tv</h2>
+    <button onclick="startGame()">Jogar</button>
+</div>
+
+<div id="levelScreen" class="overlay hidden">
+    <h2 id="levelText">Parabéns!</h2>
+    <button onclick="nextLevel()">Continuar</button>
+</div>
+
+<div id="gameOverScreen" class="overlay hidden">
+    <h2>Game Over</h2>
+    <button onclick="startGame()">Jogar novamente</button>
+</div>
+
+<div id="winScreen" class="overlay hidden">
+    <h2>Você venceu o jogo!</h2>
+    <div class="tv">📺</div>
+    <button onclick="startGame()">Jogar novamente</button>
+</div>
+
+<div id="score">Nível 1 | Palavra: | Vidas: 0</div>
+<canvas id="game" width="340" height="340"></canvas>
+
+<div class="controls">
+    <div></div>
+    <button onclick="setDirection('up')">↑</button>
+    <div></div>
+    <button onclick="setDirection('left')">←</button>
+    <button onclick="setDirection('down')">↓</button>
+    <button onclick="setDirection('right')">→</button>
+</div>
+
+</div>
+
+<script>
+window.onload = function() {
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+const grid = 20;
+
+let snake, dx, dy;
+let word = "Tavares_Tv";
+let letterIndex;
+let food;
+
+let level = 1;
+let lives = 0;
+let gameRunning = false;
+
+let obstacles = [];
+let heart = null;
+
+let boss = null;
+let bossShots = [];
+
+let speed = 12;
+let count = 0;
+let heartPulse = 0;
+
+// Fonte para letras do canvas
+ctx.font = "16px Arial";
+ctx.textBaseline = "top";
+
+function playEatSound(){
+    const audio = new (window.AudioContext || window.webkitAudioContext)();
+    const osc = audio.createOscillator();
+    const gain = audio.createGain();
+    osc.connect(gain);
+    gain.connect(audio.destination);
+    osc.frequency.value = 500;
+    osc.start();
+    gain.gain.exponentialRampToValueAtTime(0.0001, audio.currentTime + 0.15);
+}
+
+function playWinSound(){
+    const audio = new (window.AudioContext || window.webkitAudioContext)();
+    const osc = audio.createOscillator();
+    const gain = audio.createGain();
+    osc.connect(gain);
+    gain.connect(audio.destination);
+    osc.frequency.value = 200;
+    osc.start();
+    gain.gain.exponentialRampToValueAtTime(0.0001, audio.currentTime + 0.6);
+}
+
+function placeFood(){
+    food = {
+        x: Math.floor(Math.random()*17)*grid,
+        y: Math.floor(Math.random()*17)*grid,
+        letter: word[letterIndex]
+    };
+}
+
+function initLevel(){
+    snake = [{x:160,y:160}];
+    dx = grid;
+    dy = 0;
+    letterIndex = 0;
+    obstacles = [];
+    heart = null;
+    boss = null;
+    bossShots = [];
+
+    if(level === 2){
+        for(let i=0;i<8;i++){
+            obstacles.push({
+                x: Math.floor(Math.random()*17)*grid,
+                y: Math.floor(Math.random()*17)*grid
+            });
+        }
+        heart = {x:60,y:60};
+    }
+
+    if(level === 3){
+        boss = {x:160,y:20,dir:1};
+    }
+
+    placeFood();
+    updateScore();
+}
+
+function updateScore(){
+    document.getElementById("score").innerText =
+        "Nível "+level+" | Palavra: "+word.substring(0,letterIndex)+" | Vidas: "+lives;
+}
+
+function startGame(){
+    document.getElementById("startScreen").classList.add("hidden");
+    document.getElementById("gameOverScreen").classList.add("hidden");
+    document.getElementById("winScreen").classList.add("hidden");
+
+    level = 1;
+    lives = 0;
+    gameRunning = true;
+    initLevel();
+}
+
+function nextLevel(){
+    document.getElementById("levelScreen").classList.add("hidden");
+    level++;
+
+    if(level > 3){
+        gameRunning = false;
+        playWinSound();
+        document.getElementById("winScreen").classList.remove("hidden");
+        return;
+    }
+
+    gameRunning = true;
+    initLevel();
+}
+
+function setDirection(dir){
+    if(!gameRunning) return;
+    if(dir==="left" && dx===0){dx=-grid;dy=0;}
+    if(dir==="right" && dx===0){dx=grid;dy=0;}
+    if(dir==="up" && dy===0){dx=0;dy=-grid;}
+    if(dir==="down" && dy===0){dx=0;dy=grid;}
+}
+
+function die(){
+    if(lives>0){
+        lives--;
+        initLevel();
+    }else{
+        gameRunning=false;
+        document.getElementById("gameOverScreen").classList.remove("hidden");
+    }
+}
+
+function update(){
+    const head = {x:snake[0].x+dx, y:snake[0].y+dy};
+
+    if(head.x<0||head.y<0||head.x>=340||head.y>=340){ die(); return; }
+
+    for(let o of obstacles){
+        if(head.x===o.x && head.y===o.y){ die(); return; }
+    }
+
+    snake.unshift(head);
+
+    if(head.x===food.x && head.y===food.y){
+        playEatSound();
+        letterIndex++;
+        if(letterIndex>=word.length){
+            gameRunning=false;
+            document.getElementById("levelText").innerText =
+                "Parabéns! Nível "+level+" completo!";
+            document.getElementById("levelScreen").classList.remove("hidden");
+            return;
+        }else{
+            placeFood();
+        }
+    }else{
+        snake.pop();
+    }
+
+    if(level===2 && heart && head.x===heart.x && head.y===heart.y){
+        lives=1;
+        heart=null;
+    }
+
+    if(level===3 && boss){
+        boss.x += boss.dir*2;
+        if(boss.x<20||boss.x>300) boss.dir*=-1;
+
+        if(Math.random()<0.03){ bossShots.push({x:boss.x+10,y:boss.y+10}); }
+
+        for(let shot of bossShots){
+            shot.y +=4;
+            if(shot.x < head.x + grid && shot.x + 5 > head.x && shot.y < head.y + grid && shot.y + 5 > head.y){ die(); return; }
+        }
+
+        // Colisão com o boss
+        if(head.x < boss.x + 20 && head.x + grid > boss.x && head.y < boss.y + 20 && head.y + grid > boss.y){
+            boss = null;
+            bossShots = [];
+            playWinSound();
+            gameRunning = false;
+            document.getElementById("winScreen").classList.remove("hidden");
+            return;
+        }
+    }
+
+    heartPulse += 0.1;
+    updateScore();
+}
+
+function draw(){
+    ctx.clearRect(0,0,340,340);
+
+    ctx.fillStyle="#555";
+    for(let o of obstacles){ ctx.fillRect(o.x,o.y,grid,grid); }
+
+    if(heart){
+        const pulse = Math.sin(heartPulse)*2;
+        ctx.fillStyle="#00ff55";
+        ctx.fillRect(heart.x - pulse/2, heart.y - pulse/2, grid + pulse, grid + pulse);
+    }
+
+    ctx.fillStyle="#ff0055";
+    ctx.fillRect(food.x,food.y,grid,grid);
+    ctx.fillStyle="#fff";
+    ctx.fillText(food.letter,food.x+10,food.y+2);
+
+    snake.forEach((p,i)=>{
+        ctx.fillStyle=i===0?"#00ffd0":"#00aa88";
+        ctx.fillRect(p.x,p.y,grid-2,grid-2);
+    });
+
+    if(boss){ ctx.fillStyle="purple"; ctx.fillRect(boss.x,boss.y,20,20); }
+
+    ctx.fillStyle="yellow";
+    bossShots.forEach(s=>{ ctx.fillRect(s.x,s.y,5,5); });
+}
+
+function loop(){
+    requestAnimationFrame(loop);
+    if(!gameRunning) return;
+    if(++count<speed) return;
+    count=0;
+    update();
+    draw();
+}
+
+loop();
+
+// Controle pelo teclado
+window.addEventListener('keydown', e => {
+    if(e.key === 'ArrowUp') setDirection('up');
+    if(e.key === 'ArrowDown') setDirection('down');
+    if(e.key === 'ArrowLeft') setDirection('left');
+    if(e.key === 'ArrowRight') setDirection('right');
+});
+
+};
+</script>
+</body>
+</html>
